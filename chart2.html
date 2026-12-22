@@ -2,150 +2,254 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0,maximum-scale=1, minimum-scale=1, user-scalable=no"">
-    <title>Temperature and Humidity Chart</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weather Station Dashboard</title>
     <style>
-        #myChart {
-            max-height: 60vh;
+        :root {
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #0f172a;
+            --muted: #64748b;
+            --border: #e2e8f0;
+            --accent: #0284c7;
         }
-        #wrapper{
-            display:flex;
-            justify-content: center;
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+        }
+        .dashboard {
+            max-width: 1100px;
+            margin: 0 auto;
+        }
+        header {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
             align-items: center;
-            padding:10px;
+            gap: 12px;
+            margin-bottom: 16px;
         }
-        .container{
-            max-height:100px;
-            flex: 1;
-            margin: 10px;
-            max-width: 100px;
+        h1 {
+            font-size: 1.35rem;
+            margin: 0;
+        }
+        .status {
+            font-size: 0.875rem;
+            color: var(--muted);
+        }
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px 16px;
+            margin-bottom: 16px;
+        }
+        select, input[type="date"], button {
+            padding: 7px 12px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 0.9rem;
+            background: #fff;
+            color: var(--text);
+        }
+        button {
+            cursor: pointer;
+            background: var(--accent);
+            color: #fff;
+            border-color: var(--accent);
+        }
+        button:hover {
+            opacity: 0.92;
+        }
+        .gauges {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 14px;
+            margin-bottom: 16px;
+        }
+        .gauge-card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+        }
+        .gauge-label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .container {
+            width: 110px;
+            height: 110px;
+            position: relative;
+        }
+        .chart-card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 16px;
+            height: 55vh;
+            min-height: 300px;
         }
     </style>
-    <!-- Include Chart.js library -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="progressBar.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/progressbar.js@1.1.0/dist/progressbar.min.js"></script>
 </head>
 <body>
-    <h4>Weather at Manipur University,Canchipur</h4>
-    <select id="ds" onchange="optionChanged()">
-        <option value="1">All Datapoints</option>
-        <option value="2">Last 10 Datapoints</option>
-        <option value="3">Last Day</option>
-    </select>
-    <input id="dateInput" type="date" onchange="handleDateChange(this.value)">
-    <button id="reset" onclick="resetDate()">Reset Date</button>
-    <div id="wrapper">
-        <div class="container" id="container_temp"></div>
-        <div class="container" id="container_humi"></div>
-        <div class="container" id="container_atmp"></div>
-    </div>
-    <div>
-        
-    </div>
+    <div class="dashboard">
+        <header>
+            <h1>Weather at Manipur University, Canchipur</h1>
+            <div class="status" id="statusText">Loading...</div>
+        </header>
 
-    <canvas id="myChart"></canvas>
+        <div class="controls">
+            <select id="ds" onchange="optionChanged()">
+                <option value="1">All Datapoints</option>
+                <option value="2">Last 10 Datapoints</option>
+                <option value="3">Last Day</option>
+            </select>
+            <input id="dateInput" type="date" onchange="handleDateChange(this.value)">
+            <button id="reset" onclick="resetDate()">Reset Date</button>
+        </div>
+
+        <div class="gauges">
+            <div class="gauge-card">
+                <div class="gauge-label">Temperature</div>
+                <div class="container" id="container_temp"></div>
+            </div>
+            <div class="gauge-card">
+                <div class="gauge-label">Humidity</div>
+                <div class="container" id="container_humi"></div>
+            </div>
+            <div class="gauge-card">
+                <div class="gauge-label">Pressure</div>
+                <div class="container" id="container_atmp"></div>
+            </div>
+        </div>
+
+        <div class="chart-card">
+            <canvas id="myChart"></canvas>
+        </div>
+    </div>
 
     <script>
-        url = new URL('https://abungo.pythonanywhere.com/get_data');
-        let param;
-        let myChart;
+        const url = new URL('/get_data', window.location.origin);
+        let myChart = null;
+        let tempBar = null;
+        let humiBar = null;
+        let atmpBar = null;
+
         let labels = [];
         let temperatureData = [];
         let humidityData = [];
         let pressureData = [];
-        let tem,hum,atm;
 
-        //options Change
-        function optionChanged(){
-            var ds = document.getElementById("ds");
-            var index = ds.selectedIndex;
-            var op = ds.options[index];
-
-           // url.searchParams.set("ds","3");
-            console.log(url);
+        function setStatus(msg) {
+            document.getElementById('statusText').textContent = msg;
         }
-        //date changed
-        function handleDateChange(selectedDate){
-            url.searchParams.set("date",selectedDate);
+
+        function optionChanged() {
+            const ds = document.getElementById('ds').value;
+            url.searchParams.set('ds', ds);
             fetch_data();
         }
-        //Reset Date Input
-        function resetDate(){
-            var di=document.getElementById("dateInput");
-            di.value ='';
-            url.searchParams.delete("date");
-            fetch_data();
-        }
-        fetch_data();
-        var intervalId = setInterval(() =>
-            {
-                resetData();
-                fetch_data();
+
+        function handleDateChange(selectedDate) {
+            if (selectedDate) {
+                url.searchParams.set('date', selectedDate);
+            } else {
+                url.searchParams.delete('date');
             }
-            , 5000);
-
-        // Stop the interval after 5 seconds
-        /*
-            setTimeout(() => clearInterval(intervalId), 5000);
-            */
-        // Make a GET request
-        function fetch_data() {
-            fetch(url)
-            .then(response => {
-                if (!response.ok) {
-                    throw new Error('Network response was not ok');
-                }
-                return response.json(); // Parse the JSON in the response
-            })
-            .then(data => {
-                data.forEach((el, i)=> {
-                    if (i > 1) {
-                        let td = Math.abs(data[(i-1)][1]-data[i][1]);
-                        let hd = Math.abs(data[(i-1)][2]-data[i][2]);
-                        let pd = Math.abs(data[(i-1)][3]-data[i][3]);
-                        //if(td>0 || hd>0){
-                        labels.push(el[0].substring(11, 19));
-                        temperatureData.push(parseFloat(el[1]));
-                        humidityData.push(parseFloat(el[2]));
-                        pressureData.push(parseFloat(el[3]));
-                        tem = parseFloat(el[1]);
-                        hum = parseFloat(el[2]);
-                        atm = parseFloat(el[3]);
-                        // }
-                    }
-                });
-
-                if(myChart==null){
-                    drawChart();
-                    //draw progress bar
-                    drawProgressBar();
-                }else{
-                    myChart.data.labels = labels;
-                    myChart.data.datasets[0].data = temperatureData;
-                    myChart.data.datasets[1].data = humidityData;
-                    myChart.data.datasets[2].data = pressureData;
-                    myChart.update();
-                    //draw progress bar
-                   // drawProgressBar();
-                }
-                /*
-                // Assuming myChart is your Chart.js instance
-                myChart.data.datasets[1].hidden = true; // Hide the second dataset (index 1)
-                myChart.update(); // Update the chart
-                */
-            })
-            .catch(error => {
-                console.error('Error:',
-                    error);
-            });
+            fetch_data();
         }
 
-        function resetData(){
+        function resetDate() {
+            document.getElementById('dateInput').value = '';
+            url.searchParams.delete('date');
+            fetch_data();
+        }
+
+        function resetData() {
             labels = [];
             temperatureData = [];
             humidityData = [];
             pressureData = [];
         }
+
+        function clamp01(val) {
+            return Math.max(0, Math.min(1, val));
+        }
+
+        function initProgressBars() {
+            const common = {
+                strokeWidth: 7,
+                easing: 'easeInOut',
+                duration: 800,
+                trailColor: '#e2e8f0',
+                trailWidth: 2,
+                text: {
+                    style: {
+                        color: '#0f172a',
+                        position: 'absolute',
+                        left: '50%',
+                        top: '50%',
+                        padding: 0,
+                        margin: 0,
+                        transform: 'translate(-50%, -50%)',
+                        fontSize: '0.95rem',
+                        fontWeight: '600'
+                    }
+                }
+            };
+
+            tempBar = new ProgressBar.Circle('#container_temp', { ...common, color: '#ef4444' });
+            humiBar = new ProgressBar.Circle('#container_humi', { ...common, color: '#3b82f6' });
+            atmpBar = new ProgressBar.Circle('#container_atmp', { ...common, color: '#06b6d4' });
+        }
+
+        function updateProgressBars(tem, hum, atm) {
+            if (!tempBar) {
+                initProgressBars();
+            }
+            if (Number.isFinite(tem)) {
+                tempBar.animate(clamp01(tem / 60));
+                tempBar.setText(tem.toFixed(1) + ' °C');
+            } else {
+                tempBar.animate(0);
+                tempBar.setText('--');
+            }
+            if (Number.isFinite(hum)) {
+                humiBar.animate(clamp01(hum / 100));
+                humiBar.setText(hum.toFixed(1) + ' %');
+            } else {
+                humiBar.animate(0);
+                humiBar.setText('--');
+            }
+            if (Number.isFinite(atm)) {
+                atmpBar.animate(clamp01((atm - 900) / 200));
+                atmpBar.setText(atm.toFixed(1) + ' hPa');
+            } else {
+                atmpBar.animate(0);
+                atmpBar.setText('--');
+            }
+        }
+
         function drawChart() {
             const ctx = document.getElementById('myChart').getContext('2d');
             myChart = new Chart(ctx, {
@@ -156,87 +260,104 @@
                         {
                             label: 'Temperature (°C)',
                             data: temperatureData,
-                            borderColor: 'rgba(255, 99, 132, 1)',
-                            borderWidth: 1,
+                            borderColor: 'rgba(239, 68, 68, 1)',
+                            backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                            borderWidth: 2,
                             fill: false,
-                            lineTension: 0.5
+                            tension: 0.35
                         },
                         {
                             label: 'Humidity (%)',
                             data: humidityData,
-                            borderColor: 'rgba(54, 162, 235, 1)',
-                            borderWidth: 1,
+                            borderColor: 'rgba(59, 130, 246, 1)',
+                            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                            borderWidth: 2,
                             fill: false,
-                            lineTension: 0.5
+                            tension: 0.35
                         },
                         {
-                            label: 'Atmospheric Pressure',
+                            label: 'Atmospheric Pressure (hPa)',
                             data: pressureData,
-                            borderColor: 'rgba(54,255,255,1)',
-                            borderWidth: 1,
+                            borderColor: 'rgba(6, 182, 212, 1)',
+                            backgroundColor: 'rgba(6, 182, 212, 0.1)',
+                            borderWidth: 2,
                             fill: false,
-                            lineTension: 0.5
-                        }]
+                            tension: 0.35
+                        }
+                    ]
                 },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
                     scales: {
                         y: {
-                            beginAtZero: true
+                            beginAtZero: false
                         }
                     },
                     animation: {
-                        duration: 1000,
-                        easing: 'easeInOutQuad'
-                        // other animation option
+                        duration: 400
                     },
-                    tooltips: {
-                        enabled: true,
-                        mode: 'nearest'
-                        // other tooltip options
+                    plugins: {
+                        tooltip: {
+                            enabled: true,
+                            mode: 'index',
+                            intersect: false
+                        }
                     }
                 }
             });
         }
 
-        function drawProgressBar(){
-            var temp = new ProgressBar.Circle('#container_temp', {
-                strokeWidth: 6,
-                easing: 'easeInOut',
-                duration: 1400,
-                color: '#aeEAff',
-                trailColor: '#eee',
-                trailWidth: 1,
-            });
-            temp.animate(tem/100); // Number from 0.0 to 1.0
-            temp.setText(tem.toFixed(2)+"&degC");
-           // temp.set('color','#ff2323')
+        function fetch_data() {
+            fetch(url)
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('HTTP ' + response.status);
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    resetData();
 
-            var humi = new ProgressBar.Circle('#container_humi', {
-                strokeWidth: 6,
-                easing: 'easeInOut',
-                duration: 1400,
-                color: '#aeEAff',
-                trailColor: '#eee',
-                trailWidth: 1,
-                text: {
-                    value: '{humidityData[1]} %'
-                }
-            });
-            humi.animate(hum/100); // Number from 0.0 to 1.0
-            humi.setText(hum.toFixed(2)+"%");
-            var atmp = new ProgressBar.Circle('#container_atmp', {
-                strokeWidth: 6,
-                easing: 'easeInOut',
-                duration: 1400,
-                color: '#aeEAff',
-                trailColor: '#eee',
-                trailWidth: 1,
-            });
-            atmp.animate(atm/1000); // Number from 0.0 to 1.0
-            atmp.setText(atm.toFixed(2)+"hPa");
+                    let tem = NaN, hum = NaN, atm = NaN;
+                    let latestTs = '';
+
+                    data.forEach(el => {
+                        const ts = String(el[0] || '');
+                        labels.push(ts.length >= 19 ? ts.substring(11, 19) : ts);
+                        const t = parseFloat(el[1]);
+                        const h = parseFloat(el[2]);
+                        const p = parseFloat(el[3]);
+                        temperatureData.push(t);
+                        humidityData.push(h);
+                        pressureData.push(p);
+                        tem = t;
+                        hum = h;
+                        atm = p;
+                        latestTs = ts;
+                    });
+
+                    if (myChart === null) {
+                        drawChart();
+                    } else {
+                        myChart.data.labels = labels;
+                        myChart.data.datasets[0].data = temperatureData;
+                        myChart.data.datasets[1].data = humidityData;
+                        myChart.data.datasets[2].data = pressureData;
+                        myChart.update();
+                    }
+
+                    updateProgressBars(tem, hum, atm);
+                    setStatus(data.length > 0 ? `Updated (${data.length} pts · latest ${latestTs})` : 'No data available');
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    setStatus('Failed to load data');
+                });
         }
+
+        fetch_data();
+        setInterval(fetch_data, 5000);
     </script>
 </body>
 </html>
